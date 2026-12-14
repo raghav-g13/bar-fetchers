@@ -155,6 +155,28 @@ How to read these:
 
 **Unit level:** each ported design has a test in `src/test/scala/study` that runs canonical traces in the behavioural cache model and reports coverage and accuracy. `BertiTest`, `EDPTest` and `MLOPTest` gave identical results before and after their tables were moved to `WayMem` (a per-way storage layout that avoids a MacroCompiler stack overflow).
 
+## BLOOM (BOOM v5 + MiracleGro)
+
+BLOOM is ucb-bar chipyard `boomv5`'s `MegaBoomMGBigCacheConfig`: a MegaBoom v5 core (riscv-boom `boomv5`) with the MiracleGro design-space-exploration features, a 256-bit system bus, a 1 MiB 4-bank L2 and 64 GiB of DRAM. This setup takes it with these decisions:
+
+| Part | Taken | Not taken |
+|---|---|---|
+| riscv-boom `boomv5` | the `boom.v5` core and its MiracleGro core features; the 3 upstream v3/v4 fixes | — |
+| ucb-bar rocket-chip (boomv5 pin) | all of it; v5 needs its PTW leaf slots and L2-TLB superpage section | — |
+| ucb-bar rocket-chip-inclusive-cache (boomv5 pin) | nothing | RRIP, EarlyAcquire, ResponseBypass, L2PageAhead, L2 perf counters and timing hardening. They were built for a last-level L2 and are untested with this cache's outer probes; compare separately later. |
+| ucb-bar chipyard `boomv5` | v5 configs and tile glue, `MemIdPool`, `LowLatencyMissPath` (core part), StreamAhead, FireSim v5 support, `TLBusTracer` (present, unused) | MiracleGro's L2 fragments; the L2 outer-buffer part of `LowLatencyMissPath` (now `l2OuterBuffer = None`); the L2 counter link (the core's L2 counter inputs read zero) |
+| ucb-bar bar-fetchers (boomv5 pin) | StreamAhead, `TLPrefetcher` fixes | — |
+
+Study configs (`PrefetcherStudyConfigs.scala`):
+
+- `StudyBaseBloomConfig`: two levels, as BLOOM ships (L1 → 1 MiB LLC). Slots: L1D and the tile port into the LLC.
+- `StudyBaseBloom3LConfig`: the same core and bus in the study hierarchy (L1 → private 256 KiB L2 → 1 MiB L3). Slots: L1D, L2, LLC.
+- `BloomReferenceConfig`: BLOOM with its own prefetchers, two levels, no instrumentation.
+- In the study bases BLOOM's own L1D prefetchers (next-line, L1DStreamFill, StreamFillPort) and StreamAhead are off (`WithoutBoomV5L1DPrefetchers`); its L1I prefetch stays. The L1D keeps BLOOM's 16 MSHRs.
+- TMA, pipeline-trace and perf-counter instrumentation is available (`boom.v5.common.WithBoomTMACounters` and others) but not used.
+
+The v5 D$ gets the same study L1D hook as v3/v4: prefetch-only MSHRs install the line (v5's `park_ok` path), and a prefetch that has waited 4 cycles holds the LSU off for one cycle.
+
 ## Known issues
 
 - **Merged demands count as prefetch fills.** In the Rocket L1D `FillTracker`, the source ID is bound to the access recorded when the Acquire leaves the cache. If a demand access merges into a prefetch that is already in flight, the fill is still reported with `prefetch = true`. The original EDP counts that case as a demand fill and trains on it, so EDP (and Berti) train slightly less here than in ChampSim.
@@ -174,7 +196,7 @@ How to read these:
 ## Future steps
 
 1. **Longer benchmarks.** Run SPEC CPU2017 (SimPoints or short regions), GAP and the DPC traces' workloads on FireSim or long Verilator runs. Report IPC, coverage, accuracy, and L2/LLC traffic per prefetcher and per level. The microbenchmark only checks for correctness and gives a sanity number.
-2. **BLOOM core.** Add study base configs for BLOOM, a much faster BOOM variant, and wire its D$ to `BoomStudyL1DPrefetcherKey` the same way as BOOM (prefetch commit and starvation guard).
+2. **BLOOM.** Study bases and the v5 L1D hook are in (see BLOOM above). Still to do: a 4-core BLOOM coherence check, and the longer benchmarks on BLOOM.
 3. **More MSHRs for headroom.** With 8 L1D MSHRs, BOOM already sits near the memory-system floor on `pf-microbench`, and about half its L1D prefetches are dropped for lack of an MSHR. Raise L1D MSHRs (and the L2/LLC MSHR counts where they limit) so prefetchers have room to show differences, and sweep the count to pick the study default.
 4. **PC piping to L2/LLC.** Carry the requesting PC (or a hashed PC) in a TileLink user field: core → L1D MSHR → tile port → cluster L2 → cluster port. This lets us run the PC-based designs in their original form and measure how much each proxy costs. It also gives a data point for the "PC below L1 is unrealistic" case: it costs wires, MSHR state, and metadata in every cache level.
 5. **BertiGO extras.** Port the DPC-4 BertiGO additions on top of Berti.
@@ -182,3 +204,6 @@ How to read these:
 7. **HPAC / FDP.** These are feedback throttling controllers rather than prefetchers. They need accuracy, lateness and pollution counters from the caches, exported to a controller that sets each prefetcher's degree. Deferred until the base prefetchers are stable.
 8. **CIRCT.** Run `build-setup.sh` step 10 (CIRCT install). Builds currently use `FIRTOOL_BIN=.../v80-chipyard/.conda-env/bin/firtool` (1.75.0).
 9. **Shuttle (and other cores).** Only Rocket drives `HasCorePCHint`; Shuttle needs the same side-band.
+10. **Prefetch-port arbitration on BLOOM.** Compare our starvation guard (`pfSteal`) with MiracleGro's `StreamFillPort` (stream fills probe a private tag copy and take a lowest-priority MSHR input) for study prefetchers.
+11. **MiracleGro's L2 features.** Evaluate ucb-bar's rocket-chip-inclusive-cache (RRIP, EarlyAcquire, ResponseBypass, L2PageAhead, counters) as a separate baseline, in a separate checkout, before deciding whether to port any of it onto the clustered-coherency cache.
+12. **Bus tracing.** `TLBusTracer` / `WithTileBusTracer` came with boomv5. Look at whether it, or a different implementation of our own, fits the study's L2/LLC traffic analysis.
