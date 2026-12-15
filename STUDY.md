@@ -177,6 +177,31 @@ Study configs (`PrefetcherStudyConfigs.scala`):
 
 The v5 D$ gets the same study L1D hook as v3/v4: prefetch-only MSHRs install the line (v5's `park_ok` path), and a prefetch that has waited 4 cycles holds the LSU off for one cycle.
 
+**`tests/pf-microbench.c` on BLOOM** (Verilator, one core, cycles per kernel, lower is better; every run passed its result checks):
+
+| BLOOM, 2 levels | stream | stride5 | two-stride | footprint | chase |
+|---|---|---|---|---|---|
+| none (`StudyBaseBloomConfig`) | 21686 | 3389 | 5895 | 7781 | 73914 |
+| BLOOM's own prefetchers (`BloomReferenceConfig`) | 24832 | 3407 | 10367 | 9183 | 79769 |
+| Berti L1D | 21596 | 3392 | 5919 | 7781 | 74422 |
+| IPCP L1D | 22411 | 3924 | 6510 | 8072 | 73822 |
+| NextLine, all slots | 30874 | 8948 | 13320 | 9389 | 74973 |
+
+| BLOOM, 3 levels | stream | stride5 | two-stride | footprint | chase |
+|---|---|---|---|---|---|
+| none (`StudyBaseBloom3LConfig`) | 49016 | 7928 | 16982 | 11300 | 154856 |
+| Berti L1D | 48833 | 7873 | 17165 | 11290 | 154841 |
+| DPC-4 stack | 65555 | 9678 | 24995 | 16413 | 101892 |
+| NextLine, all slots | 84270 | 15322 | 34449 | 29678 | 115951 |
+
+How to read these:
+- **BLOOM is about 7–8× faster than BOOM v3 Large** on these kernels (stream 21.7k vs 153k cycles with no prefetching).
+- **On two levels, no prefetcher beats having none.** Stream moves 8192 lines in 21.7k cycles, about 2.6 cycles per line, where one line takes 2 beats on the 256-bit bus. The base is already close to bus bandwidth, so prefetch traffic competes with demand misses. NextLine in every slot is the worst case (up to +164%). BLOOM's own prefetchers are also slower than none here, presumably because they target longer workloads.
+- **On three levels, only the pointer chase gains.** The cluster L2 hop makes the base 2–3× slower than two levels. The DPC-4 stack cuts the chase by 34% and NextLine by 25%, both likely through their L2/LLC prefetches, while both slow the streaming kernels by 22–163%.
+- **Berti has no effect on BLOOM at either depth.** Whether it issues too few prefetches or issues them too late has not been checked yet (see Future steps).
+- **IPCP's small slowdowns may come partly from `pfSteal`**, which costs more on a core that keeps the D$ port busy (see Future steps, item 10).
+- These kernels are too short and too bandwidth-bound to rank prefetchers on BLOOM; the longer benchmarks are needed for that.
+
 ## Known issues
 
 - **Merged demands count as prefetch fills.** In the Rocket L1D `FillTracker`, the source ID is bound to the access recorded when the Acquire leaves the cache. If a demand access merges into a prefetch that is already in flight, the fill is still reported with `prefetch = true`. The original EDP counts that case as a demand fill and trains on it, so EDP (and Berti) train slightly less here than in ChampSim.
@@ -196,7 +221,7 @@ The v5 D$ gets the same study L1D hook as v3/v4: prefetch-only MSHRs install the
 ## Future steps
 
 1. **Longer benchmarks.** Run SPEC CPU2017 (SimPoints or short regions), GAP and the DPC traces' workloads on FireSim or long Verilator runs. Report IPC, coverage, accuracy, and L2/LLC traffic per prefetcher and per level. The microbenchmark only checks for correctness and gives a sanity number.
-2. **BLOOM.** Study bases and the v5 L1D hook are in (see BLOOM above). Still to do: a 4-core BLOOM coherence check, and the longer benchmarks on BLOOM.
+2. **BLOOM.** Study bases, the v5 L1D hook and `pf-microbench` results are in (see BLOOM above). Still to do: a 4-core BLOOM coherence check, the longer benchmarks on BLOOM (needed to rank prefetchers there), and per-prefetcher issue/useful counts on BLOOM, starting with why Berti has no effect.
 3. **More MSHRs for headroom.** With 8 L1D MSHRs, BOOM already sits near the memory-system floor on `pf-microbench`, and about half its L1D prefetches are dropped for lack of an MSHR. Raise L1D MSHRs (and the L2/LLC MSHR counts where they limit) so prefetchers have room to show differences, and sweep the count to pick the study default.
 4. **PC piping to L2/LLC.** Carry the requesting PC (or a hashed PC) in a TileLink user field: core → L1D MSHR → tile port → cluster L2 → cluster port. This lets us run the PC-based designs in their original form and measure how much each proxy costs. It also gives a data point for the "PC below L1 is unrealistic" case: it costs wires, MSHR state, and metadata in every cache level.
 5. **BertiGO extras.** Port the DPC-4 BertiGO additions on top of Berti.
