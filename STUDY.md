@@ -67,6 +67,7 @@ Base configs (`generators/chipyard/src/main/scala/config/PrefetcherStudyConfigs.
 
 - `StudyBaseRocketConfig`: one Rocket core with a non-blocking L1D (8 MSHRs).
 - `StudyBaseLargeBoomV3Config` / `StudyBaseLargeBoomV4Config`: one Large BOOM core, moved into cluster 0 with `WithTilesInCluster(0)`, with its L1D raised from 4 to 8 MSHRs to match the Rocket base.
+- `StudyBaseBloomConfig` / `StudyBaseBloom3LConfig`: one BLOOM core, two or three levels (see BLOOM below). `BloomReferenceConfig` is BLOOM with its own prefetchers.
 
 To pick prefetchers, add fragments on top of a base config:
 
@@ -80,15 +81,15 @@ class MyConfig extends Config(
 
 Named configs, also in `PrefetcherStudyConfigs.scala`:
 
-| Slot | Rocket | BOOM v3 (Large) |
-|---|---|---|
-| none | `StudyBaseRocketConfig` | `StudyBaseLargeBoomV3Config` (v4: `StudyBaseLargeBoomV4Config`) |
-| L1D | `IPCPL1DRocketConfig`, `BertiL1DRocketConfig`, `BingoL1DRocketConfig`, `MLOPL1DRocketConfig`, `EDPL1DRocketConfig` | `IPCPL1DLargeBoomConfig`, `BertiL1DLargeBoomConfig` |
-| L2 | `BOPL2RocketConfig`, `AMPML2RocketConfig`, `SPPL2RocketConfig`, `SPPPPFL2RocketConfig`, `PythiaL2RocketConfig` | `PythiaL2LargeBoomConfig` |
-| LLC | `ANeLinLLCRocketConfig`, `BingoPlusLLCRocketConfig` | — |
-| stack | `DPC4StackRocketConfig` (Berti + Pythia + ANeLin) | `DPC4StackLargeBoomConfig` |
-| smoke | `StudyNextLineAllRocketConfig` (NextLine in all slots) | `StudyNextLineAllLargeBoomV3Config` |
-| coherence | `StudyCoherenceNextLineQuadRocketConfig` (4 cores, NextLine in all slots; run `coherence-stress`) | `StudyCoherenceNextLineQuadSmallBoomConfig` (4 Small BOOMs) |
+| Slot | Rocket | BOOM v3 (Large) | BLOOM |
+|---|---|---|---|
+| none | `StudyBaseRocketConfig` | `StudyBaseLargeBoomV3Config` (v4: `StudyBaseLargeBoomV4Config`) | `StudyBaseBloomConfig`, `StudyBaseBloom3LConfig` |
+| L1D | `IPCPL1DRocketConfig`, `BertiL1DRocketConfig`, `BingoL1DRocketConfig`, `MLOPL1DRocketConfig`, `EDPL1DRocketConfig` | `IPCPL1DLargeBoomConfig`, `BertiL1DLargeBoomConfig` | `BertiL1DBloomConfig`, `IPCPL1DBloomConfig`, `BertiL1DBloom3LConfig` |
+| L2 | `BOPL2RocketConfig`, `AMPML2RocketConfig`, `SPPL2RocketConfig`, `SPPPPFL2RocketConfig`, `PythiaL2RocketConfig` | `PythiaL2LargeBoomConfig` | — |
+| LLC | `ANeLinLLCRocketConfig`, `BingoPlusLLCRocketConfig` | — | — |
+| stack | `DPC4StackRocketConfig` (Berti + Pythia + ANeLin) | `DPC4StackLargeBoomConfig` | `DPC4StackBloom3LConfig` |
+| smoke | `StudyNextLineAllRocketConfig` (NextLine in all slots) | `StudyNextLineAllLargeBoomV3Config` | `StudyNextLineAllBloomConfig`, `StudyNextLineAllBloom3LConfig` |
+| coherence | `StudyCoherenceNextLineQuadRocketConfig` (4 cores, NextLine in all slots; run `coherence-stress`) | `StudyCoherenceNextLineQuadSmallBoomConfig` (4 Small BOOMs) | — (to do) |
 
 Run a config in Verilator:
 
