@@ -233,3 +233,14 @@ How to read these:
 10. **Prefetch-port arbitration on BLOOM.** Compare our starvation guard (`pfSteal`) with MiracleGro's `StreamFillPort` (stream fills probe a private tag copy and take a lowest-priority MSHR input) for study prefetchers.
 11. **MiracleGro's L2 features.** Evaluate ucb-bar's rocket-chip-inclusive-cache (RRIP, EarlyAcquire, ResponseBypass, L2PageAhead, counters) as a separate baseline, in a separate checkout, before deciding whether to port any of it onto the clustered-coherency cache.
 12. **Bus tracing.** `TLBusTracer` / `WithTileBusTracer` came with boomv5. Look at whether it, or a different implementation of our own, fits the study's L2/LLC traffic analysis.
+13. **More SRAM ports.** Every port keeps each SRAM at one read and one write port (Pythia: two reads, one write), and several lose work to that limit. From the deviation notes in each header (not yet measured), the expected benefit of more ports is:
+    - **SPP-PPF (high):** the original walks the whole lookahead path per access; ours walks one depth per cycle plus one cycle per qualifying way, skips the lookahead when a newer access is waiting, and drops accesses when its 4-entry queue is full.
+    - **MLOP (medium–high):** triggers that arrive while the 5-cycle scoring engine is busy are not scored, and a new access does not prefetch while the previous one is still issuing.
+    - **Bingo (medium):** trigger lookups and generation inserts share the PHT's read port; inserts are dropped when their 4-entry queue is full, and a lookup that cannot start is replaced by the next trigger.
+    - **EDP (medium):** one delta per cycle through one engine with dropping job queues; a clear that collides with a fill on the single write port is dropped. Needs a second write port, not just reads.
+    - **ANeLin (low–medium):** the sampler reads two sets per access over 3 cycles and skips training for accesses arriving meanwhile; it samples anyway.
+    - **Berti (low–medium):** 2-cycle training plus one cycle per new delta, with 2-entry event queues that drop in miss bursts.
+    - **Pythia (low):** a third read port would make training single-cycle; jobs drop only above about one access per 3 cycles.
+    - **AMPM, BOP (low):** limited by issue width (one candidate per cycle) and a one-pop-per-cycle delay queue, not SRAM ports. **IPCP, NextLine:** registers only.
+
+    Duplicating an SRAM adds read ports only (every copy takes every write); that covers all of the above except EDP. Drops will be more frequent on BLOOM's higher access rate. Measure first: Pythia, ANeLin and Berti already count their drops.
