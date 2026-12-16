@@ -5,9 +5,13 @@ object StudyCatalog {
   def all: Seq[StudyPrefetcherParams] = Seq(
     NextLineParams(),
     // L1D
+    IPStrideParams(),
     IPCPParams(),
     BertiParams(),
+    GBertiParams(),
+    BertiGOParams(),
     EDPParams(),
+    SMSParams(),
     BingoParams(),
     MLOPParams(),
     // L2

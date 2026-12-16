@@ -46,8 +46,12 @@ We treat PC propagation below the L1 as unrealistic in hardware; a proper argume
 | Level | Family | Design | Params class | Uses PC? | At L2/LLC: proxy |
 |---|---|---|---|---|---|
 | any | control | Next-N-line | `NextLineParams` | no | n/a |
+| L1D | IPCP | IP-stride (ChampSim `ip_stride`), 256×4, ~3.5 KiB; `skipZeroStride = true` gives IPCP's zero-stride rule | `IPStrideParams` | yes (IP table) | L1D only; proxy = folded 4 KiB page number |
 | L1D | IPCP | IPCP (DPC-3 winner; ISCA'20 sizes), ~515 B | `IPCPParams` | yes (IP table) | L1D only; if forced lower it **FLAG**s and uses the folded 4 KiB page number as the IP |
 | L1D | Berti | Berti (MICRO'22; base of DPC-4 BertiGO), ~2.6 KiB | `BertiParams` | yes (IP-indexed deltas) | L1D only; proxy = folded page number (≈ the authors' DPC-3 per-page Berti) |
+| L1D | Berti | Global Berti (DPC-4 gBerti): Berti + cross-IP global training, ~2.7 KiB; additions switchable (`globalTrain`, `localFlag`, `incBit`, `trainEmpty`, `colOnAccess`) | `GBertiParams` | yes | as Berti |
+| L1D | Berti | BertiGO's L1D part (DPC-4): Berti + path signatures, region filter, middle confidence, ~26.5 KiB; `BertiGOParams.allOff`, `BertiGOParams.bertiEquivalent` | `BertiGOParams` | yes (IP + path signature) | as Berti; path signature folds the last 4 page numbers |
+| L1D | Bingo | SMS (ISCA'06), 2 KiB regions, FT 32, AT 64, PHT 256×16 (published 1024×16), ~26.2 KiB | `SMSParams` | yes (PC+offset) | L1D only; proxy = PC-free "Address" indexing |
 | L1D | Bingo | Bingo (DPC-3), PHT 256×15, 30.9 KiB | `BingoParams` | yes (long event PC+address, short event PC+offset) | — |
 | L1D | MLOP | MLOP (DPC-3), 10.2 KiB | `MLOPParams` | no | — |
 | L1D | EDP | Entangling Data Prefetcher (DPC-4), 31.6 KiB | `EDPParams` | yes (IP tag) | not designed for L2/LLC; if forced there it **FLAG**s and uses an XOR-fold of the 4 KiB page number |
@@ -87,6 +91,7 @@ Named configs, also in `PrefetcherStudyConfigs.scala`:
 | L1D | `IPCPL1DRocketConfig`, `BertiL1DRocketConfig`, `BingoL1DRocketConfig`, `MLOPL1DRocketConfig`, `EDPL1DRocketConfig` | `IPCPL1DLargeBoomConfig`, `BertiL1DLargeBoomConfig` | `BertiL1DBloomConfig`, `IPCPL1DBloomConfig`, `BertiL1DBloom3LConfig` |
 | L2 | `BOPL2RocketConfig`, `AMPML2RocketConfig`, `SPPL2RocketConfig`, `SPPPPFL2RocketConfig`, `PythiaL2RocketConfig` | `PythiaL2LargeBoomConfig` | — |
 | LLC | `ANeLinLLCRocketConfig`, `BingoPlusLLCRocketConfig` | — | — |
+| family steps | `<Design>L1DRocketConfig` for BOP, MLOP, SMS, Bingo, Berti, GBerti, BertiGO, IPStride, IPStrideSkipZero, IPCP; `BOPL2RocketConfig`, `MLOPL2RocketConfig` | — | `<Design>L1DBloomConfig` and `<Design>L1DBloom3LConfig` for the same ten; `BOPL2Bloom[3L]Config`, `MLOPL2Bloom[3L]Config` |
 | stack | `DPC4StackRocketConfig` (Berti + Pythia + ANeLin) | `DPC4StackLargeBoomConfig` | `DPC4StackBloom3LConfig` |
 | smoke | `StudyNextLineAllRocketConfig` (NextLine in all slots) | `StudyNextLineAllLargeBoomV3Config` | `StudyNextLineAllBloomConfig`, `StudyNextLineAllBloom3LConfig` |
 | coherence | `StudyCoherenceNextLineQuadRocketConfig` (4 cores, NextLine in all slots; run `coherence-stress`) | `StudyCoherenceNextLineQuadSmallBoomConfig` (4 Small BOOMs) | — (to do) |
