@@ -19,16 +19,19 @@ case class StubParams() extends StudyPrefetcherParams {
 }
 
 class StubPrefetcher(g: PFGeometry) extends StudyPrefetcher(g) {
-  // One flop per input pin.
+  // One flop per input pin. Widths are explicit: PCProxy.fold needs them at elaboration time.
   val accV  = RegNext(io.access.valid, false.B)
-  val accR  = RegNext(io.access.bits.asUInt)
+  val accR  = Reg(UInt(io.access.bits.getWidth.W))
   val fillV = RegNext(io.fill.valid, false.B)
-  val fillR = RegNext(io.fill.bits.asUInt)
+  val fillR = Reg(UInt(io.fill.bits.getWidth.W))
   val rdyR  = RegNext(io.req.ready, false.B)
+  accR  := io.access.bits.asUInt
+  fillR := io.fill.bits.asUInt
 
   // Every input bit reaches an output flop, so none of them (or their drivers) can be removed.
   val w = g.addrBits + 2
-  val outR = RegNext(PCProxy.fold(Cat(accR, accV, fillR, fillV, rdyR), w))
+  val outR = Reg(UInt(w.W))
+  outR := PCProxy.fold(Cat(accR, accV, fillR, fillV, rdyR), w)
 
   // One flop per output pin.
   io.req.valid      := outR(w - 1)
